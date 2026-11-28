@@ -1,0 +1,20 @@
+# PlatformIO build & cache
+.pio/
+**/.pio/
+
+# VS Code machine-specific generated files (c_cpp_properties.json contains local user paths)
+.vscode/
+**/.vscode/
+
+# OS & Editor temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+*.swp
+
+# Microsoft Office temporary lock files
+~$*.docx
+~$*.xlsx
+~$*.pptx

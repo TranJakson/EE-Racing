@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sơ đồ nối dây ESP32 — 3× VL53L0X + TB6612FNG + 2× Motor GA12-N20</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 20px;
+      line-height: 1.45;
+    }
+    .container { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px 18px;
+      transition: opacity 180ms ease;
+    }
+    .dimmed { opacity: 0.2; }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      border-left: 6px solid #2563eb;
+    }
+    .header h1 { font-size: 19px; font-weight: 800; color: #0f172a; }
+    .header p { font-size: 13px; color: #475569; margin-top: 4px; }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filter-btn {
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #1e293b;
+      cursor: pointer;
+    }
+    .filter-btn.active {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+    .sec-title {
+      font-size: 13px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #334155;
+      margin-bottom: 10px;
+    }
+    .power-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 12px;
+      font-size: 13px;
+    }
+    .flow {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 9px 11px;
+    }
+    .pill { padding: 4px 8px; border-radius: 5px; font-weight: 700; font-size: 12px; }
+    .p-red { background: #fef2f2; color: #dc2626; border: 1px solid #fca5a5; }
+    .p-red-solid { background: #dc2626; color: #ffffff; }
+    .p-amber { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
+    .p-amber-solid { background: #f59e0b; color: #111827; }
+    .gnd-bar {
+      margin-top: 10px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 7px 10px;
+      text-align: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #334155;
+    }
+    .cols-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 14px;
+      align-items: stretch;
+    }
+    .box-purple { border: 2px solid #9333ea; }
+    .box-blue { border: 2px solid #2563eb; }
+    .box-indigo { border: 2px solid #0284c7; }
+    .box-green { border: 2px solid #059669; }
+    .box-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 14px;
+      font-weight: 800;
+    }
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+    }
+    .mono { font-family: Consolas, "Courier New", monospace; }
+    .tag-purple { font-family: Consolas, monospace; font-weight: 700; color: #7e22ce; background: #f3e8ff; padding: 3px 7px; border-radius: 4px; }
+    .tag-green { font-family: Consolas, monospace; font-weight: 700; color: #047857; background: #d1fae5; padding: 3px 7px; border-radius: 4px; }
+    .esp-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+    }
+    .pin-col { display: flex; flex-direction: column; gap: 5px; }
+    .pin-row {
+      padding: 5px 8px;
+      border-radius: 5px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+    }
+    .right-stack { display: flex; flex-direction: column; gap: 14px; }
+    .tables-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 12px;
+    }
+    .tbl-wrap { border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+    .tbl-head {
+      background: #f1f5f9;
+      padding: 8px 10px;
+      font-size: 13px;
+      font-weight: 800;
+      border-bottom: 1px solid #cbd5e1;
+      color: #1e293b;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f8fafc; color: #475569; font-weight: 700; }
+    tr:last-child td { border-bottom: none; }
+    .warn-box {
+      background: #fffbeb;
+      border: 1.5px solid #f59e0b;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 13px;
+      color: #78350f;
+    }
+    .warn-box ul { margin-left: 20px; margin-top: 6px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="card header">
+      <div>
+        <h1>SƠ ĐỒ NỐI DÂY CHUẨN — ESP32 + 3× VL53L0X + TB6612FNG + 2× MOTOR GA12-N20</h1>
+        <p>Đồng bộ 100% theo <span class="mono">Code/Chang_1/esp32_step1_motor_laser/src/main.cpp</span> (<span class="mono">XSHUT_FRONT = GPIO 15</span>)</p>
+      </div>
+      <div class="filter-bar">
+        <button class="filter-btn active" data-filter="all" onclick="setFilter('all')">Tất cả</button>
+        <button class="filter-btn" data-filter="laser" onclick="setFilter('laser')">3× VL53L0X</button>
+        <button class="filter-btn" data-filter="motor" onclick="setFilter('motor')">TB6612FNG + Motor</button>
+        <button class="filter-btn" data-filter="encoder" onclick="setFilter('encoder')">2× Encoder</button>
+        <button class="filter-btn" data-filter="power" onclick="setFilter('power')">Nguồn &amp; GND</button>
+      </div>
+    </header>
+
+    <section class="card blk" data-group="power">
+      <div class="sec-title">1. Sơ đồ cấp nguồn (Test bàn: USB Laptop + Adapter 12V 5A hạ áp Buck 6.0V)</div>
+      <div class="power-row">
+        <div class="flow">
+          <span class="pill p-red">Adapter 12V 5A</span>
+          <span>→</span>
+          <span class="pill p-red">Mạch Buck (Chỉnh 6.0V)</span>
+          <span>→</span>
+          <span class="pill p-red-solid">CHỈ vào chân VM (TB6612FNG)</span>
+        </div>
+        <div class="flow">
+          <span class="pill p-amber">Cáp USB Laptop</span>
+          <span>→</span>
+          <span class="pill p-amber">ESP32 (Chân VIN ĐỂ TRỐNG!)</span>
+          <span>→</span>
+          <span class="pill p-amber-solid">3.3V cấp TB6612 + 2× Encoder + 3× ToF</span>
+        </div>
+      </div>
+      <div class="gnd-bar">
+        GND CHUNG (Nối thông 1 đường mass): Buck OUT- &nbsp;↔&nbsp; ESP32 GND &nbsp;↔&nbsp; TB6612FNG GND &nbsp;↔&nbsp; 2× Encoder GND &nbsp;↔&nbsp; 3× VL53L0X GND
+      </div>
+    </section>
+
+    <section class="cols-3">
+      <div class="card box-purple blk" data-group="laser" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div class="box-head" style="color:#7e22ce;">
+            <span>3× CẢM BIẾN LASER VL53L0X</span>
+            <span class="mono" style="font-size:12px;">I2C Chung</span>
+          </div>
+          <div class="item-row">
+            <div><strong>1. LEFT (0x30)</strong><br><span style="color:#64748b;">Cảm biến trái</span></div>
+            <span class="tag-purple">XSHUT → GPIO 16</span>
+          </div>
+          <div class="item-row">
+            <div><strong>2. FRONT (0x31)</strong><br><span style="color:#64748b;">Cảm biến trước</span></div>
+            <span class="tag-purple">XSHUT → GPIO 15</span>
+          </div>
+          <div class="item-row">
+            <div><strong>3. RIGHT (0x32)</strong><br><span style="color:#64748b;">Cảm biến phải</span></div>
+            <span class="tag-purple">XSHUT → GPIO 4</span>
+          </div>
+        </div>
+        <div style="background:#faf5ff; border:1px solid #d8b4fe; border-radius:6px; padding:9px 10px; font-size:12.5px; line-height:1.55;">
+          <strong>4 dây nối chung cả 3 con:</strong><br>
+          <span class="mono">SDA → <strong>GPIO 21</strong> | SCL → <strong>GPIO 22</strong></span><br>
+          <span class="mono">VCC → <strong>3.3V</strong> &nbsp;&nbsp;&nbsp;| GND → <strong>GND chung</strong></span><br>
+          <strong style="color:#dc2626;">Chân GPIO1 trên mạch tím: ĐỂ TRỐNG!</strong>
+        </div>
+      </div>
+
+      <div class="card box-blue blk" data-group="all" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+        <div class="box-head" style="color:#1d4ed8; margin-bottom:0;">
+          <span>ESP32-DEVKIT (3.3V LOGIC)</span>
+          <span class="mono" style="font-size:12px;">115200 baud</span>
+        </div>
+        <div class="esp-grid">
+          <div class="pin-col">
+            <div style="font-family:'Segoe UI',sans-serif; font-weight:700; color:#475569;">← Bên Laser &amp; Nguồn</div>
+            <div class="pin-row"><strong>3V3</strong> → Logic 3.3V</div>
+            <div class="pin-row"><strong>GND</strong> → GND chung</div>
+            <div class="pin-row" style="color:#7e22ce;"><strong>GPIO 21</strong> ← SDA</div>
+            <div class="pin-row" style="color:#7e22ce;"><strong>GPIO 22</strong> ← SCL</div>
+            <div class="pin-row" style="color:#7e22ce;"><strong>GPIO 16</strong> → XSHUT_L</div>
+            <div class="pin-row" style="color:#7e22ce;"><strong>GPIO 15</strong> → XSHUT_F</div>
+            <div class="pin-row" style="color:#7e22ce;"><strong>GPIO 4</strong> &nbsp;→ XSHUT_R</div>
+          </div>
+          <div class="pin-col" style="text-align:right;">
+            <div style="font-family:'Segoe UI',sans-serif; font-weight:700; color:#475569;">Bên Driver &amp; Enc →</div>
+            <div class="pin-row" style="color:#1d4ed8;">STBY → <strong>GPIO 13</strong></div>
+            <div class="pin-row" style="color:#1d4ed8;">PWMA → <strong>GPIO 25</strong></div>
+            <div class="pin-row" style="color:#1d4ed8;">AIN1/2 → <strong>26 / 27</strong></div>
+            <div class="pin-row" style="color:#1d4ed8;">PWMB → <strong>GPIO 14</strong></div>
+            <div class="pin-row" style="color:#1d4ed8;">BIN1/2 → <strong>32 / 33</strong></div>
+            <div class="pin-row" style="color:#047857;">ENC_A → <strong>18 / 19</strong></div>
+            <div class="pin-row" style="color:#047857;">ENC_B → <strong>23 / 5</strong></div>
+          </div>
+        </div>
+        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px; text-align:center; font-size:12px; color:#1e40af; font-weight:600;">
+          USB Laptop cắm ESP32 để nạp code &amp; xem Serial Monitor
+        </div>
+      </div>
+
+      <div class="right-stack">
+        <div class="card box-indigo blk" data-group="motor">
+          <div class="box-head" style="color:#0369a1;">
+            <span>DRIVER TB6612FNG</span>
+            <span class="mono" style="font-size:12px;">2 Kênh Độc Lập</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px;" class="mono">
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:8px; line-height:1.6;">
+              <div style="font-family:'Segoe UI',sans-serif; font-weight:700;">Nguồn &amp; Bật:</div>
+              VM ← <strong style="color:#dc2626;">6.0V Buck</strong><br>
+              VCC ← <strong style="color:#b45309;">3.3V</strong><br>
+              GND ← <strong>GND chung</strong><br>
+              STBY ← <strong style="color:#1d4ed8;">GPIO 13</strong>
+            </div>
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:8px; line-height:1.6;">
+              <div style="font-family:'Segoe UI',sans-serif; font-weight:700;">Đầu ra Motor:</div>
+              Kênh A: <strong>25, 26, 27</strong><br>
+              <strong style="color:#0369a1;">→ AO1, AO2 (A)</strong><br>
+              Kênh B: <strong>14, 32, 33</strong><br>
+              <strong style="color:#0369a1;">→ BO1, BO2 (B)</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="card box-green blk" data-group="encoder">
+          <div class="box-head" style="color:#047857;">
+            <span>2× MOTOR GA12-N20 + ENCODER</span>
+            <span class="mono" style="font-size:12px;">6 dây/motor</span>
+          </div>
+          <div class="item-row">
+            <strong>Motor A:</strong>
+            <span class="tag-green">M1,M2 ↔ AO1,AO2 | C1,C2 → 18, 19</span>
+          </div>
+          <div class="item-row">
+            <strong>Motor B:</strong>
+            <span class="tag-green">M1,M2 ↔ BO1,BO2 | C1,C2 → 23, 5</span>
+          </div>
+          <div style="font-size:12px; font-weight:700; color:#b45309;">
+            VCC của 2 Encoder CHỈ cấp 3.3V (KHÔNG 5V/6V!). Đọc chữ in trên mạch đuôi motor.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="sec-title">2. Sơ đồ nối chi tiết từng chân (Tra cứu khi cắm dây)</div>
+      <div class="tables-grid">
+        <div class="tbl-wrap">
+          <div class="tbl-head">Bảng 1 — Nguồn điện &amp; GND chung</div>
+          <table>
+            <thead><tr><th>Từ nguồn / chân</th><th>Nối đến</th><th>Lưu ý an toàn</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Adapter 12V 5A (+/-)</strong></td><td>Buck IN+ / IN-</td><td>Vặn chỉnh OUT = <strong>6.0V</strong> trước khi cắm mạch</td></tr>
+              <tr><td><strong>Buck OUT+ (6.0V)</strong></td><td>TB6612FNG <span class="mono">VM</span></td><td><strong>Không</strong> nối vào ESP32</td></tr>
+              <tr><td><strong>USB Laptop</strong></td><td>Cổng USB ESP32</td><td>Chân <span class="mono">VIN</span> ESP32 <strong>để trống</strong></td></tr>
+              <tr><td><strong>ESP32 3V3</strong></td><td><span class="mono">VCC</span> TB6612, 2× Enc, 3× ToF</td><td>Dùng chung mức logic 3.3V</td></tr>
+              <tr><td><strong>Buck OUT- (GND)</strong></td><td>Tất cả chân <span class="mono">GND</span></td><td>Nối thông 1 đường GND chung</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="tbl-wrap">
+          <div class="tbl-head">Bảng 2 — 3× Cảm biến Laser VL53L0X</div>
+          <table>
+            <thead><tr><th>Chân VL53L0X</th><th>Nối với ESP32</th><th>Ghi chú</th></tr></thead>
+            <tbody class="mono">
+              <tr><td>VCC / GND</td><td><strong>3V3 / GND chung</strong></td><td style="font-family:'Segoe UI',sans-serif;">Cả 3 cảm biến</td></tr>
+              <tr><td>SDA / SCL</td><td><strong>GPIO 21 / GPIO 22</strong></td><td style="font-family:'Segoe UI',sans-serif;">Chung bus I2C cho cả 3 con</td></tr>
+              <tr><td>XSHUT (LEFT)</td><td><strong>GPIO 16</strong></td><td style="font-family:'Segoe UI',sans-serif;">Địa chỉ 0x30</td></tr>
+              <tr><td>XSHUT (FRONT)</td><td><strong>GPIO 15</strong></td><td style="font-family:'Segoe UI',sans-serif;">Địa chỉ 0x31</td></tr>
+              <tr><td>XSHUT (RIGHT)</td><td><strong>GPIO 4</strong></td><td style="font-family:'Segoe UI',sans-serif;">Địa chỉ 0x32 (chân GPIO1 để trống)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="tbl-wrap">
+          <div class="tbl-head">Bảng 3 — Driver TB6612FNG ↔ ESP32 &amp; Motor</div>
+          <table>
+            <thead><tr><th>Chân TB6612</th><th>Nối với</th><th>Chức năng</th></tr></thead>
+            <tbody class="mono">
+              <tr><td>VM / VCC / GND</td><td><strong>6.0V Buck / 3V3 / GND</strong></td><td style="font-family:'Segoe UI',sans-serif;">Nguồn motor &amp; logic</td></tr>
+              <tr><td>STBY</td><td><strong>GPIO 13</strong></td><td style="font-family:'Segoe UI',sans-serif;">Bật driver (HIGH)</td></tr>
+              <tr><td>PWMA / AIN1 / AIN2</td><td><strong>GPIO 25 / 26 / 27</strong></td><td style="font-family:'Segoe UI',sans-serif;">Điều khiển kênh A</td></tr>
+              <tr><td>PWMB / BIN1 / BIN2</td><td><strong>GPIO 14 / 32 / 33</strong></td><td style="font-family:'Segoe UI',sans-serif;">Điều khiển kênh B</td></tr>
+              <tr><td>AO1, AO2 / BO1, BO2</td><td><strong>M1,M2 (A) / M1,M2 (B)</strong></td><td style="font-family:'Segoe UI',sans-serif;">Cấp điện quay 2 motor</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="tbl-wrap">
+          <div class="tbl-head">Bảng 4 — Encoder 2× Motor GA12-N20 (6 dây đuôi motor)</div>
+          <table>
+            <thead><tr><th>Chân in trên đuôi motor</th><th>Motor A</th><th>Motor B</th></tr></thead>
+            <tbody class="mono">
+              <tr><td>M1, M2 (Động lực)</td><td>TB6612 <strong>AO1, AO2</strong></td><td>TB6612 <strong>BO1, BO2</strong></td></tr>
+              <tr><td>VCC (Nguồn Hall)</td><td>ESP32 <strong>3V3</strong></td><td>ESP32 <strong>3V3</strong></td></tr>
+              <tr><td>GND (Mass Hall)</td><td><strong>GND chung</strong></td><td><strong>GND chung</strong></td></tr>
+              <tr><td>C1 (Ch1)</td><td><strong>GPIO 18</strong></td><td><strong>GPIO 23</strong></td></tr>
+              <tr><td>C2 (Ch2)</td><td><strong>GPIO 19</strong></td><td><strong>GPIO 5</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="warn-box">
+      <strong>5 LƯU Ý NHANH TRƯỚC KHI CẤP NGUỒN 6.0V NGÀY MAI:</strong>
+      <ul>
+        <li>Đo đồng hồ vạn năng xác nhận mạch Buck ra đúng <strong>6.0V</strong> rồi mới cắm vào chân <span class="mono">VM</span> của TB6612FNG.</li>
+        <li>Chân <span class="mono">VIN</span> trên ESP32 phải <strong>để trống</strong> khi đang cắm cáp USB vào laptop.</li>
+        <li>Kê hổng 2 bánh xe khỏi mặt bàn trước khi bật nguồn 6.0V.</li>
+        <li>Trong <span class="mono">platformio.ini</span>, đổi <span class="mono">default_envs = esp32dev</span> để nạp <span class="mono">src/main.cpp</span> (test Motor + Encoder + Laser).</li>
+        <li>Test Encoder bằng tay trước (gõ <span class="mono">r</span> rồi xoay 1 vòng), xong mới bật 6.0V gõ <span class="mono">w</span> (chạy), <span class="mono">x</span> (phanh), <span class="mono">1</span> (quay 1 vòng tự dừng).</li>
+      </ul>
+    </section>
+  </div>
+
+  <script>
+    function setFilter(group) {
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.filter === group);
+      });
+      document.querySelectorAll('.blk').forEach(el => {
+        const show = (group === 'all') || (el.dataset.group === 'all') || (el.dataset.group === group);
+        el.classList.toggle('dimmed', !show);
+      });
+    }
+  </script>
+</body>
+</html>
+
