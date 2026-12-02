@@ -131,3 +131,89 @@ constexpr float KP_TURN_CENTER = 0.35f;
 // Front-wall alignment P gain
 constexpr float KP_DIST = 1.20f;
 
+// ============================================================================
+// 7. 5-CHANNEL IR LINE SENSOR ARRAY (Left -> Right: L2, L1, C, R1, R2)
+// ============================================================================
+// Uses free ESP32 GPIOs (34/35/36/39 are input-only; use 3.3V-safe digital outputs!)
+constexpr uint8_t PIN_LINE_L2 = 34; // Bit 0 (Far Left)
+constexpr uint8_t PIN_LINE_L1 = 35; // Bit 1 (Mid Left)
+constexpr uint8_t PIN_LINE_C  = 36; // Bit 2 (Center / VP)
+constexpr uint8_t PIN_LINE_R1 = 39; // Bit 3 (Mid Right / VN)
+constexpr uint8_t PIN_LINE_R2 = 17; // Bit 4 (Far Right / TX2)
+
+// Set true if sensor outputs HIGH on black line, false if active-LOW on black
+constexpr bool LINE_SENSOR_ACTIVE_HIGH = true;
+
+constexpr uint8_t LINE_MASK_ALL_WHITE = 0x00;
+constexpr uint8_t LINE_MASK_ALL_BLACK = 0x1F;
+
+// ============================================================================
+// 8. COMPETITION RIGHT-WALL MAZE RUNNER PARAMETERS
+// ============================================================================
+constexpr int MAZE_CRUISE_PWM  = 115;
+constexpr int MAZE_SLOW_PWM    = 85;
+constexpr int MAZE_TURN_PWM    = 105;
+constexpr int MAZE_RECOVER_PWM = 90;
+
+// Distance thresholds (mm) for continuous right-wall following
+constexpr int16_t  MAZE_TARGET_RIGHT_MM    = 65;   // Ideal right-wall offset
+constexpr uint16_t MAZE_RIGHT_WALL_MAX_MM  = 135;  // Right wall considered present
+constexpr uint16_t MAZE_RIGHT_OPEN_MIN_MM  = 175;  // Right opening detected (hysteresis)
+constexpr uint16_t MAZE_LEFT_WALL_MAX_MM   = 135;  // Left wall considered present
+constexpr uint16_t MAZE_FRONT_TURN_MM      = 95;   // Stop & decide turn when front <= this
+constexpr uint16_t MAZE_FRONT_EMERGENCY_MM = 55;   // Immediate brake threshold
+
+// Right-opening turn maneuver geometry
+constexpr uint8_t MAZE_RIGHT_OPEN_SAMPLES     = 3;     // Consecutive open samples
+constexpr float   MAZE_ADVANCE_BEFORE_RIGHT_MM = 55.0f; // Clear corner before pivoting right
+constexpr float   MAZE_ENTER_CORRIDOR_MM       = 80.0f; // Advance into new corridor after right turn
+
+// Wall-PD & heading-hold gains (competition maze)
+constexpr float MAZE_KP_WALL    = 0.85f;
+constexpr float MAZE_KD_WALL    = 0.18f;
+constexpr float MAZE_KP_HEADING = 0.70f;
+
+// Corner / wedged-robot stall recovery
+constexpr uint32_t MAZE_STALL_WINDOW_MS  = 350;
+constexpr int32_t  MAZE_STALL_MIN_TICKS  = 18;
+constexpr float    MAZE_RECOVER_BACK_MM  = 45.0f;
+constexpr float    MAZE_RECOVER_PIVOT_DEG = 25.0f;
+constexpr uint8_t  MAZE_MAX_RECOVERIES   = 3;
+
+// ============================================================================
+// 9. MAZE-TO-LINE EXIT PAD & 5-SENSOR LINE FOLLOWER PARAMETERS
+// ============================================================================
+// Maze exit black square detection & straight crossing
+constexpr uint32_t EXIT_PAD_CONFIRM_MS      = 70;    // All-5-black ms to exit maze mode
+constexpr int      EXIT_PAD_CROSS_PWM       = 95;    // Straight speed leaving start black pad
+constexpr float    EXIT_PAD_MIN_MM          = 35.0f; // Minimum straight travel across pad
+constexpr float    EXIT_PAD_MAX_MM          = 350.0f;// Safety distance limit if no line found
+constexpr uint32_t EXIT_PAD_LINE_CONFIRM_MS = 25;    // Stable partial line ms to start tracking
+constexpr uint32_t EXIT_PAD_TIMEOUT_MS      = 4000;
+
+// 5-Sensor Line Follower PID & speeds
+constexpr int   LINE_BASE_PWM        = 145;
+constexpr int   LINE_MIN_PWM         = 65;
+constexpr int   LINE_TURN_SEARCH_PWM = 105;
+constexpr int   LINE_GAP_PWM         = 95;
+constexpr float LINE_KP              = 40.0f;
+constexpr float LINE_KI              = 4.0f;
+constexpr float LINE_KD              = 0.30f;
+
+// Sharp / 90-degree / acute-angle turn search
+constexpr uint32_t LINE_OUTER_LATCH_MS  = 25;    // Outer-only dwell before forced pivot
+constexpr float    LINE_SEARCH_MIN_DEG  = 8.0f;  // Ignore bounce before rotating at least this
+constexpr float    LINE_SEARCH_MAX_DEG  = 165.0f;// Safety cap on sharp turn search
+constexpr uint32_t LINE_SEARCH_MAX_MS   = 2200;
+
+// Dashed / broken line straight bridge
+constexpr float    LINE_GAP_MAX_MM      = 140.0f;// Max straight dead-reckoning across dash gap
+constexpr uint32_t LINE_GAP_MAX_MS      = 1200;
+
+// Finish large black square detection & anti-false-trigger arming
+constexpr float    FINISH_ARM_MIN_MM      = 150.0f; // Travel after line acquire before arming
+constexpr uint32_t FINISH_ARM_NONBLACK_MS = 200;    // Continuous non-all-black before arming
+constexpr uint32_t FINISH_CONFIRM_MS      = 80;     // Continuous all-5-black to confirm finish
+constexpr float    FINISH_CONFIRM_MIN_MM  = 12.0f;  // Forward travel on pad to reject glitches
+
+

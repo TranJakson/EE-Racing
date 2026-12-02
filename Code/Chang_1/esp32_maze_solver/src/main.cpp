@@ -3,31 +3,40 @@
 #include "MotorDriver.h"
 #include "Encoders.h"
 #include "LaserSensors.h"
+#include "LineSensors.h"
 #include "MotionController.h"
 #include "MazeSolver.h"
+#include "CompetitionController.h"
 
 enum RobotState : uint8_t {
     STATE_IDLE = 0,
     STATE_SEARCH_TO_GOAL,
     STATE_RETURN_TO_START,
     STATE_READY_SPEED_RUN,
-    STATE_SPEED_RUN
+    STATE_SPEED_RUN,
+    STATE_COMPETITION_RUN
 };
 
-MotorDriver      motors;
-Encoders         encoders;
-LaserSensors     lasers;
-MotionController motion(motors, encoders, lasers);
-MazeSolver       solver;
+MotorDriver           motors;
+Encoders              encoders;
+LaserSensors          lasers;
+LineSensors           lineSensors;
+MotionController      motion(motors, encoders, lasers);
+MazeSolver            solver;
+CompetitionController competition;
 
-RobotState state = STATE_IDLE;
+RobotState       state = STATE_IDLE;
+CompetitionState lastCompState = CompetitionState::IDLE;
 
 namespace {
 char g_mapBuf[2048];
 
 void printHelp() {
-    Serial.println(F("\n=== ESP32 Micromouse Flood-Fill CLI ==="));
+    Serial.println(F("\n=== ESP32 Robocon Maze + Line-Follower CLI ==="));
     Serial.println(F("  h : Print this help menu"));
+    Serial.println(F("  c : Start Competition Run (Right-Wall Maze -> Exit Pad -> Line -> Finish)"));
+    Serial.println(F("  x : Start Line-Follower Only Run (Stage 2 test)"));
+    Serial.println(F("  i : Stream live 5-channel IR line sensors (any key to stop)"));
     Serial.println(F("  s : Start Flood-Fill Search Run (Goal -> Return to Start)"));
     Serial.println(F("  f : Start Speed Run (using mapped maze)"));
     Serial.println(F("  r : Reset maze map & pose to (0,0) NORTH"));
@@ -39,7 +48,7 @@ void printHelp() {
     Serial.println(F("  2 : Turn 90 deg RIGHT in place"));
     Serial.println(F("  3 : Turn 90 deg LEFT in place"));
     Serial.println(F("  4 : Turn 180 deg in place"));
-    Serial.println(F("  [BOOT button GPIO0] : Start Search (IDLE) / Speed Run (READY)"));
+    Serial.println(F("  [BOOT button GPIO0] : Start Competition Run (IDLE) / Speed Run (READY) / Stop (RUNNING)"));
 }
 
 void printMap() {
@@ -76,6 +85,103 @@ void streamLasers() {
         delay(100);
     }
     while (Serial.available()) Serial.read();
+}
+
+void streamLineSensors() {
+    Serial.println(F("[CLI] Streaming 5-ch Line Sensors L2..R2 (press any key to stop)..."));
+    char maskStr[8];
+    while (!Serial.available()) {
+        const uint8_t mask = lineSensors.readMask();
+        LineSensors::formatMask(mask, maskStr, sizeof(maskStr));
+        const char* tag = LineSensors::isAllBlack(mask) ? "ALL-BLACK"
+                        : (LineSensors::isAllWhite(mask) ? "ALL-WHITE" : "LINE");
+        Serial.printf("Line: %s (0x%02X) %s\n", maskStr, mask, tag);
+        delay(80);
+    }
+    while (Serial.available()) Serial.read();
+}
+
+void startCompetitionMode(bool lineOnly) {
+    EncoderSnapshot snap{};
+    encoders.getSnapshot(snap.leftTicks, snap.rightTicks);
+    if (lineOnly) {
+        Serial.println(F("[Comp] Starting LINE-FOLLOWER ONLY run in 1s..."));
+        delay(1000);
+        encoders.getSnapshot(snap.leftTicks, snap.rightTicks);
+        competition.startLineOnly(millis(), snap);
+    } else {
+        Serial.println(F("[Comp] Starting FULL COMPETITION run (Maze -> Pad -> Line -> Finish) in 1s..."));
+        delay(1000);
+        encoders.getSnapshot(snap.leftTicks, snap.rightTicks);
+        competition.startFullRun(millis(), snap);
+    }
+    lastCompState = competition.getState();
+    Serial.printf("[Comp] State -> %s\n", CompetitionController::stateName(lastCompState));
+    state = STATE_COMPETITION_RUN;
+}
+
+bool checkBootButtonPressed();
+
+void stepCompetitionRun() {
+    // Allow instant emergency stop via Serial or BOOT button
+    if (Serial.available() || checkBootButtonPressed()) {
+        while (Serial.available()) Serial.read();
+        motors.brake(80);
+        competition.stop();
+        state = STATE_IDLE;
+        Serial.println(F("[Comp] Aborted by user -> IDLE"));
+        return;
+    }
+
+    CompetitionInput in{};
+    in.nowMs = millis();
+    encoders.getSnapshot(in.enc.leftTicks, in.enc.rightTicks);
+    in.lineMask = lineSensors.readMask();
+
+    // Only poll VL53L0X over I2C while in MAZE_SOLVE so LINE_FOLLOW runs at ~200 Hz!
+    if (competition.getState() == CompetitionState::MAZE_SOLVE) {
+        LaserReadings r{};
+        lasers.readAll(r);
+        in.tof.leftMm     = r.leftMm;
+        in.tof.frontMm    = r.frontMm;
+        in.tof.rightMm    = r.rightMm;
+        in.tof.leftValid  = r.leftValid;
+        in.tof.frontValid = r.frontValid;
+        in.tof.rightValid = r.rightValid;
+    }
+
+    const MotorCommand cmd = competition.update(in);
+    const CompetitionState currState = competition.getState();
+
+    if (currState != lastCompState) {
+        Serial.printf("[Comp] State: %s -> %s\n",
+                      CompetitionController::stateName(lastCompState),
+                      CompetitionController::stateName(currState));
+        lastCompState = currState;
+    }
+
+    if (currState == CompetitionState::FINISHED) {
+        motors.brake(120);
+        Serial.println(F("[Comp] FINISH SQUARE REACHED! Stopped cleanly."));
+        state = STATE_IDLE;
+        return;
+    }
+
+    if (currState == CompetitionState::FAULT) {
+        motors.brake(120);
+        Serial.println(F("[Comp] FAULT / LOST LINE! Stopped safely."));
+        state = STATE_IDLE;
+        return;
+    }
+
+    if (cmd.brake) {
+        motors.brake(25);
+    } else {
+        motors.setMotors(cmd.leftPwm, cmd.rightPwm);
+    }
+
+    // 200 Hz in line/pad modes, ~100 Hz in maze mode
+    delay(currState == CompetitionState::MAZE_SOLVE ? 10 : 5);
 }
 
 void streamEncoders() {
@@ -122,6 +228,15 @@ void handleCliCommand(char cmd) {
     switch (cmd) {
         case 'h': case 'H':
             printHelp();
+            break;
+        case 'c': case 'C':
+            startCompetitionMode(false);
+            break;
+        case 'x': case 'X':
+            startCompetitionMode(true);
+            break;
+        case 'i': case 'I':
+            streamLineSensors();
             break;
         case 's': case 'S':
             Serial.println(F("[Run] Starting Flood-Fill Search Run in 1s..."));
@@ -248,6 +363,7 @@ void setup() {
 
     motors.begin();
     encoders.begin();
+    lineSensors.begin();
 
     const uint8_t tofMask = lasers.begin();
     if (tofMask != 0x07) {
@@ -271,9 +387,13 @@ void loop() {
         }
 
         if (checkBootButtonPressed()) {
-            Serial.println(F("[Button] Triggered! Starting in 1s..."));
-            delay(1000);
-            state = (state == STATE_READY_SPEED_RUN) ? STATE_SPEED_RUN : STATE_SEARCH_TO_GOAL;
+            if (state == STATE_READY_SPEED_RUN) {
+                Serial.println(F("[Button] Triggered! Starting Speed Run in 1s..."));
+                delay(1000);
+                state = STATE_SPEED_RUN;
+            } else {
+                startCompetitionMode(false);
+            }
         }
         return;
     }
@@ -289,6 +409,9 @@ void loop() {
             break;
         case STATE_SPEED_RUN:
             executeSpeedRun();
+            break;
+        case STATE_COMPETITION_RUN:
+            stepCompetitionRun();
             break;
         default:
             state = STATE_IDLE;
