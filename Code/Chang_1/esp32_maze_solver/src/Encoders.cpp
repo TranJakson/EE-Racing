@@ -97,6 +97,13 @@ int32_t Encoders::getDiffTicks() const {
     return diff;
 }
 
+void Encoders::getSnapshot(int32_t& leftTicks, int32_t& rightTicks) const {
+    portENTER_CRITICAL(&g_encMux);
+    leftTicks  = g_leftTicks;
+    rightTicks = g_rightTicks;
+    portEXIT_CRITICAL(&g_encMux);
+}
+
 float Encoders::getLeftMm() const {
     return static_cast<float>(getLeftTicks()) / TICKS_PER_MM;
 }
